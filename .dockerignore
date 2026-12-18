@@ -1,0 +1,16 @@
+.git
+node_modules
+dist
+plans
+.github
+.env*
+*.log
+.wowmin-data
+assets/models
+assets/instances
+assets/player-icons
+scripts/test-*
+deploy
+worldserver.conf
+README.md
+CHANGELOG.md

@@ -1,0 +1,67 @@
+services:
+  wowmin:
+    build: .
+    image: wowmin:local
+    container_name: wowmin
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - type: bind
+        source: /home/sadjoker/wowmin-data
+        target: /var/lib/wowmin
+      - type: bind
+        source: /home/sadjoker/server/etc
+        target: /home/sadjoker/server/etc
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/sadjoker/server/logs
+        target: /home/sadjoker/server/logs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/sadjoker/.pm2/logs
+        target: /home/sadjoker/.pm2/logs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/sadjoker/wowmin-data/assets/instances
+        target: /app/assets/instances
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/sadjoker/wowmin-data/assets/player-icons
+        target: /app/assets/player-icons
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /home/sadjoker/wowmin-data/client-data
+        target: /var/lib/wowmin/client-data
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.WOWMIN_PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
