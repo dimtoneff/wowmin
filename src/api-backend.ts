@@ -10,6 +10,7 @@ import { inspectRemoteLogs, readRemoteLogTail } from './log-monitor-service';
 import { buildLiveMapTelemetryCommand, parseLiveMapTelemetrySnapshot } from './live-map-telemetry';
 import { SessionRecorder } from './session-recorder';
 import { TelemetryStream } from './telemetry-stream';
+import { TelemetryPoller } from './telemetry-poller';
 
 export const APP_NAME = 'WoW Admin';
 export const APP_VERSION = packageJson.version;
@@ -29,11 +30,11 @@ const sessionRecorder = new SessionRecorder({
   routeIntervalMs: Number(process.env.WOWMIN_SESSION_ROUTE_INTERVAL_MS) || 5000,
   completionGraceMs: Number(process.env.WOWMIN_SESSION_COMPLETION_GRACE_MS) || 15000,
 });
-let telemetryPollTimer: ReturnType<typeof setInterval> | null = null;
 let managedConnections: ManagedConnectionLifecycle | null = null;
 let telemetryPollInFlight: Promise<MapPlayerSnapshot | null> | null = null;
 let latestTelemetrySnapshot: MapPlayerSnapshot | null = null;
 const telemetryPollIntervalMs = Math.max(500, Number(process.env.WOWMIN_TELEMETRY_POLL_MS) || 1000);
+const telemetryPoller = new TelemetryPoller(telemetryPollIntervalMs, () => pollWorldTelemetry());
 // Live position stream from mod-wowmin-telemetry (WowMinTelemetry.Stream.*).
 // The UDP socket opens only while a session is being watched.
 export const telemetryStream = new TelemetryStream(
@@ -222,14 +223,11 @@ async function pollWorldTelemetry(): Promise<MapPlayerSnapshot | null> {
 }
 
 function startTelemetryPolling(): void {
-  if (telemetryPollTimer) clearInterval(telemetryPollTimer);
-  void pollWorldTelemetry();
-  telemetryPollTimer = setInterval(() => void pollWorldTelemetry(), telemetryPollIntervalMs);
+  telemetryPoller.start();
 }
 
 function stopTelemetryPolling(): void {
-  if (telemetryPollTimer) clearInterval(telemetryPollTimer);
-  telemetryPollTimer = null;
+  telemetryPoller.stop();
   latestTelemetrySnapshot = null;
 }
 
@@ -261,8 +259,14 @@ async function connectSoap(config: SoapConfig): Promise<SoapResult> {
     });
 
     const result = await soapClient.testConnection();
-    if (result.success) startTelemetryPolling();
-    else soapClient = null;
+    if (result.success) {
+      const recordingEnabled = await sessionRecorder.isEnabled().catch(() => false);
+      if (recordingEnabled) startTelemetryPolling();
+      else stopTelemetryPolling();
+    } else {
+      stopTelemetryPolling();
+      soapClient = null;
+    }
     return result;
   } catch (err) {
     stopTelemetryPolling();
@@ -1082,6 +1086,7 @@ apiRouter.handle('map:getOnlineCounts', async (): Promise<MapOnlineCounts> => {
 
 apiRouter.handle('map:getPlayerPositions', async (_event, mapId?: number, instanceId?: number): Promise<MapPlayerSnapshot> => {
   if (soapClient) {
+    startTelemetryPolling();
     const freshSnapshot = latestTelemetrySnapshot && Date.now() - latestTelemetrySnapshot.capturedAt <= telemetryPollIntervalMs
       ? latestTelemetrySnapshot
       : await pollWorldTelemetry();
@@ -1159,8 +1164,11 @@ apiRouter.handle('sessions:get', async (_event, id: string): Promise<SessionReco
 
 apiRouter.handle('sessions:isRecordingEnabled', async (): Promise<boolean> => sessionRecorder.isEnabled());
 
-apiRouter.handle('sessions:setRecordingEnabled', async (_event, enabled: boolean): Promise<boolean> =>
-  sessionRecorder.setEnabled(Boolean(enabled)));
+apiRouter.handle('sessions:setRecordingEnabled', async (_event, enabled: boolean): Promise<boolean> => {
+  const next = await sessionRecorder.setEnabled(Boolean(enabled));
+  if (next && soapClient) startTelemetryPolling();
+  return next;
+});
 
 apiRouter.handle('sessions:purgeCompleted', async (): Promise<number> => sessionRecorder.purgeCompleted());
 
