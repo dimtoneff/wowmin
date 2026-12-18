@@ -3278,7 +3278,7 @@ const ENTITY_TABLES: Record<string, { table: string; primaryKey: string; nameFie
   creature:   { table: 'creature_template',       primaryKey: 'entry',       nameField: 'name' },
   item:       { table: 'item_template',            primaryKey: 'entry',       nameField: 'name' },
   quest:      { table: 'quest_template',           primaryKey: 'ID',          nameField: 'LogTitle' },
-  spell:      { table: 'spell_dbc',               primaryKey: 'ID',          nameField: 'SpellName' },
+  spell:      { table: 'spell_dbc',               primaryKey: 'ID',          nameField: 'Name_Lang_enUS' },
   gameobject: { table: 'gameobject_template',      primaryKey: 'entry',       nameField: 'name' },
   npc:        { table: 'npc_vendor',              primaryKey: 'entry',       nameField: 'item' },
   loot:       { table: 'creature_loot_template',   primaryKey: 'Entry',       nameField: 'Item' },
@@ -4050,7 +4050,7 @@ function buildQuestPreview(entity: Record<string, unknown>): string {
 }
 
 function buildGenericPreview(entityType: string, entity: Record<string, unknown>): string {
-  const title = String(entity.name || entity.LogTitle || entity.SpellName || `New ${entityType}`);
+  const title = String(entity.name || entity.LogTitle || entity.Name_Lang_enUS || `New ${entityType}`);
   const id = getEntityPrimaryId() ?? 'new';
   const filledFields = Object.values(entity).filter((value) => value !== null && value !== undefined && value !== '').length;
 
